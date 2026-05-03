@@ -34,6 +34,7 @@ import { MysteryEncounterOptionBuilder } from "#mystery-encounters/mystery-encou
 import { MoneyRequirement, WaveModulusRequirement } from "#mystery-encounters/mystery-encounter-requirements";
 import { PokemonData } from "#system/pokemon-data";
 import { randSeedInt } from "#utils/common";
+import { groupStatChange } from "#utils/stat-change";
 
 /** the i18n namespace for this encounter */
 const namespace = "mysteryEncounters/teleportingHijinks";
@@ -228,13 +229,11 @@ async function doBiomeTransitionDialogueAndBattleInit() {
         tags: [BattlerTagType.MYSTERY_ENCOUNTER_POST_SUMMON],
         mysteryEncounterBattleEffects: (pokemon: Pokemon) => {
           queueEncounterMessage(`${namespace}:bossEnraged`);
-          globalScene.phaseManager.unshiftNew(
-            "StatStageChangePhase",
-            pokemon.getBattlerIndex(),
-            true,
-            statChangesForBattle,
-            1,
-          );
+          globalScene.phaseManager.unshiftNew("StatStageChangePhase", {
+            battlerIndex: pokemon.getBattlerIndex(),
+            changes: groupStatChange(statChangesForBattle, 1),
+            sourcePokemon: pokemon,
+          });
         },
       },
     ],
