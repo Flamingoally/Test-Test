@@ -192,6 +192,7 @@ export const STAB_BLACKLIST: ReadonlySet<MoveId> = new Set([
   MoveId.GUILLOTINE,
   MoveId.HOLD_BACK,
   MoveId.HORN_DRILL,
+  MoveId.INCINERATE, // Shouldn't be the Pokemon's main way of attacking.
   MoveId.INFESTATION,
   MoveId.LAST_RESORT,
   MoveId.METAL_BURST,
@@ -200,6 +201,7 @@ export const STAB_BLACKLIST: ReadonlySet<MoveId> = new Set([
   MoveId.NATURAL_GIFT,
   MoveId.NATURES_MADNESS,
   MoveId.NIGHT_SHADE,
+  MoveId.POISON_FANG, // Functions as coverage or a chance of Toxic with slight chip damage.
   MoveId.POWER_TRIP,
   MoveId.PSYWAVE,
   MoveId.RUINATION,
@@ -215,6 +217,7 @@ export const STAB_BLACKLIST: ReadonlySet<MoveId> = new Set([
   MoveId.STEEL_ROLLER,
   MoveId.STORED_POWER,
   MoveId.SUPER_FANG,
+  MoveId.SUCKER_PUNCH,
   MoveId.SYNCHRONOISE,
   MoveId.UPPER_HAND,
   MoveId.WHIRLPOOL,
