@@ -1,36 +1,34 @@
-import { getCachedUrl } from "#utils/fetch-utils";
-import { Howl } from "howler";
+import type { AnySound } from "#app/audio-manager";
+import { globalScene } from "#app/global-scene";
+import { fixedInt } from "#utils/common";
+import SoundFade from "phaser3-rex-plugins/plugins/soundfade";
 
 /**
- * Class representing a single background music track being streamed from HTML5 Audio via Howler.
+ * Class representing a single background music track.
  *
- * This class is separate from and unrelated to Phaser's sound system.
  * @privateRemarks
- * A separate class is used for background music to allow it to be streamed as HTML5 audio
- * rather than being decoded into memory all at once. Considering single BGM tracks can exceed
- * 100 MB decoded, this is extremely significant.
- *
- * It is separate because Phaser does not support using both WebAudio and HTML5 audio
- * in the same project. There is indication that Phaser 4 will support this, at which time
- * this class could be removed and replaced with Phaser's built in support.
+ * This class is a very thin wrapper, but serves to
+ * take some complexity away from BattleScene.
  */
 export class BackgroundMusic {
   /** The key for the audio file */
   public readonly key: string;
 
-  /** The underlying {@linkcode Howl} instance used to stream music. */
-  private readonly howl: Howl;
+  /** The underlying sound instance used to stream music. */
+  private sound: AnySound | undefined;
   /** Whether this BGM has been evicted from memory. */
   private destroyed = false;
+  /** Allow callbacks to be queued even if the sound is not ready */
+  private readonly pendingCalls: (() => void)[] = [];
 
   /** @returns Whether this BGM is currently playing. */
   public get isPlaying(): boolean {
-    return this.howl.playing();
+    return this.sound?.isPlaying ?? false;
   }
 
   /** @returns Whether this BGM is currently paused mid-playback. */
   public get isPaused(): boolean {
-    return !this.howl.playing() && (this.howl.seek() as number) > 0;
+    return this.sound != null && !this.sound.isPlaying && this.sound.seek > 0;
   }
 
   /**
@@ -40,61 +38,54 @@ export class BackgroundMusic {
    */
   constructor(key: string, loop: boolean, loopPoint = 0) {
     this.key = key;
-    const url = getCachedUrl(`audio/bgm/${key}.mp3`);
 
-    this.howl = new Howl({
-      src: [url],
-      html5: true,
-      preload: true,
-      onload: () => {
-        this.howl["_sprite"].loop = [loopPoint * 1000, this.howl.duration() * 1000 - loopPoint * 1000, true];
-      },
-      onplayerror: () => this.howl.once("unlock", () => this.howl.play()),
+    globalScene.loadBgm(key).then(() => {
+      this.sound = globalScene.sound.add(key, { loop });
+      if (loop) {
+        this.sound.on("looped", () => this.sound?.play({ seek: loopPoint }));
+      }
+      this.pendingCalls.forEach(c => c());
     });
-
-    if (loop) {
-      this.howl.on("end", this.loopOnEnd.bind(this));
-    }
-  }
-
-  private loopOnEnd(): void {
-    this.howl.stop();
-    this.howl.play("loop");
   }
 
   public play(volume?: number): void {
-    if (volume != null) {
-      this.setVolume(volume);
-    }
+    this.withSound(sound => {
+      if (volume != null) {
+        this.setVolume(volume);
+      }
 
-    this.howl.play();
+      sound.play();
+    });
   }
 
   public stop(): void {
-    this.howl.stop();
+    this.withSound(sound => sound.stop());
   }
 
   public pause(): void {
-    this.howl.pause();
+    this.withSound(sound => sound.pause());
   }
 
   public resume(): void {
-    this.howl.play();
+    this.withSound(sound => sound.resume());
   }
 
   public setVolume(value: number): void {
-    this.howl.volume(Phaser.Math.Clamp(value, 0, 1));
+    this.withSound(sound => sound.setVolume(Phaser.Math.Clamp(value, 0, 1)));
   }
 
   /**
    * Add a callback to run when this track ends.
    * @param callback - The callback to run
-   *
-   * @remarks
-   * Note that if a callback is registered to a looping track, it will run on every loop.
    */
   public onEnd(callback: () => void): void {
-    this.howl.on("end", callback);
+    this.withSound(sound => {
+      if (sound.isPlaying) {
+        sound.on("complete", callback);
+      } else {
+        callback();
+      }
+    });
   }
 
   public destroy(): void {
@@ -102,20 +93,28 @@ export class BackgroundMusic {
       return;
     }
     this.destroyed = true;
-    this.howl.unload();
+    this.pendingCalls.length = 0;
+    globalScene.sound.removeByKey(this.key);
+    globalScene.cache.audio.remove(this.key);
   }
 
-  public fadeOut(duration: number): void {
-    if (!this.isPlaying || this.destroyed) {
+  public fadeOut(duration: number, fixed = false): void {
+    this.withSound(sound => SoundFade.fadeOut(globalScene, sound, fixed ? fixedInt(duration) : duration, true));
+  }
+
+  /**
+   * Either complete an operation immediately or defer it to when the sound is ready
+   * (which should not be long after creation)
+   * @param operation - The function to run on ready
+   */
+  private withSound(operation: (sound: AnySound) => void): void {
+    if (this.sound) {
+      operation(this.sound);
       return;
     }
 
-    const currentVolume = this.howl.volume();
-    this.howl.fade(currentVolume, 0, duration);
-
-    this.howl.once("fade", () => {
-      this.stop();
-      this.destroy();
+    this.pendingCalls.push(() => {
+      operation(this.sound!);
     });
   }
 }
